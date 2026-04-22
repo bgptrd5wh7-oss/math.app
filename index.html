@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Math Quiz Pro</title>
+
+<style>
+body{
+  margin:0;
+  font-family:Arial;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  height:100vh;
+  background:linear-gradient(135deg,#dbeafe,#fce7f3);
+}
+
+.quiz{
+  width:340px;
+  padding:20px;
+  border-radius:20px;
+  backdrop-filter:blur(15px);
+  background:rgba(255,255,255,0.7);
+  box-shadow:0 10px 30px rgba(0,0,0,0.1);
+  text-align:center;
+}
+
+/* 🌙 dark */
+@media (prefers-color-scheme: dark){
+  body{background:linear-gradient(135deg,#0f172a,#1e293b);color:white;}
+  .quiz{background:rgba(255,255,255,0.1);}
+}
+
+button{
+  width:100%;
+  margin-top:10px;
+  padding:12px;
+  border-radius:12px;
+  border:2px solid #ddd;
+  background:white;
+  font-weight:bold;
+  cursor:pointer;
+  transition:0.2s;
+}
+
+button:hover{transform:scale(1.03);}
+button:active{transform:scale(0.95);}
+
+.correct{background:#d7ffcc!important;border-color:#58cc02;}
+.wrong{background:#ffd6d6!important;border-color:#ff4b4b;}
+
+.progress{
+  height:8px;
+  background:#eee;
+  border-radius:10px;
+  overflow:hidden;
+  margin:10px 0;
+}
+.bar{
+  height:100%;
+  width:0%;
+  background:#58cc02;
+}
+
+.skeleton{
+  height:20px;
+  margin:10px 0;
+  border-radius:10px;
+  background:linear-gradient(90deg,#eee,#ddd,#eee);
+  animation:shimmer 1.5s infinite;
+}
+@keyframes shimmer{
+  0%{background-position:-200px;}
+  100%{background-position:200px;}
+}
+
+.hint{animation:pulse 1s infinite;}
+@keyframes pulse{
+  0%{opacity:0.5;}
+  50%{opacity:1;}
+  100%{opacity:0.5;}
+}
+
+.top{
+  display:flex;
+  justify-content:space-between;
+}
+</style>
+</head>
+
+<body>
+
+<div class="quiz">
+
+<div id="menu">
+  <h2>Math Quiz</h2>
+  <button onclick="start('easy')">Легкий</button>
+  <button onclick="start('medium')">Середній</button>
+  <button onclick="start('hard')">Складний</button>
+  <p>🏆 Рекорд: <span id="best">0</span></p>
+</div>
+
+<div id="game" style="display:none;">
+  <div class="top">
+    <div id="lives">❤️❤️❤️</div>
+    <div id="timer">⏱ 10</div>
+  </div>
+
+  <div class="progress"><div class="bar" id="bar"></div></div>
+
+  <div id="q"></div>
+  <div id="ans"></div>
+
+  <button id="next" disabled>Next</button>
+</div>
+
+<div id="end" style="display:none;">
+  <h2 id="endText"></h2>
+  <p id="score"></p>
+  <button onclick="restart()">🔁 Ще раз</button>
+</div>
+
+</div>
+
+<script>
+let current=0,score=0,lives=3,time=10,interval;
+let questions=[],mistakes=[],difficulty="easy";
+
+let best=localStorage.getItem("best")||0;
+document.getElementById("best").innerText=best;
+
+// генерація
+function gen(){
+  let range=difficulty==="easy"?10:difficulty==="medium"?20:50;
+  let a=Math.floor(Math.random()*range);
+  let b=Math.floor(Math.random()*range);
+  let ops=["+","-","×"];
+  if(difficulty==="hard") ops.push("÷");
+
+  let op=ops[Math.floor(Math.random()*ops.length)];
+  let correct;
+
+  if(op==="+") correct=a+b;
+  if(op==="-" ) correct=a-b;
+  if(op==="×") correct=a*b;
+  if(op==="÷"){ correct=a; a=a*b; }
+
+  let answers=[correct];
+  while(answers.length<4){
+    let fake=correct+Math.floor(Math.random()*10-5);
+    if(!answers.includes(fake)) answers.push(fake);
+  }
+  answers.sort(()=>Math.random()-0.5);
+
+  return {q:`${a} ${op} ${b}`,answers,correct};
+}
+
+function start(diff){
+  difficulty=diff;
+  questions=Array.from({length:10},gen);
+  document.getElementById("menu").style.display="none";
+  document.getElementById("game").style.display="block";
+  current=0;score=0;lives=3;mistakes=[];
+  show();
+}
+
+// питання
+function show(){
+  if(current>=questions.length) return end("Готово 🎉");
+
+  document.getElementById("next").disabled=true;
+  let q=questions[current];
+
+  document.getElementById("q").innerHTML='<div class="skeleton"></div>';
+  document.getElementById("ans").innerHTML='<div class="skeleton"></div>';
+
+  setTimeout(()=>{
+    document.getElementById("q").innerText=q.q;
+    let ansDiv=document.getElementById("ans");
+    ansDiv.innerHTML="";
+
+    startTimer();
+    update();
+
+    q.answers.forEach(a=>{
+      let btn=document.createElement("button");
+      btn.innerText=a;
+
+      btn.onclick=()=>{
+        clearInterval(interval);
+        document.querySelectorAll("#ans button").forEach(b=>b.disabled=true);
+
+        if(a===q.correct){
+          btn.classList.add("correct");
+          score++;
+        } else {
+          btn.classList.add("wrong");
+          lives--;
+          mistakes.push(q);
+        }
+
+        if(lives<=0) return end("Програш 😢");
+
+        document.getElementById("next").disabled=false;
+      };
+
+      ansDiv.appendChild(btn);
+    });
+
+  },500);
+}
+
+// таймер
+function startTimer(){
+  time=10;
+  document.getElementById("timer").innerText="⏱ "+time;
+
+  clearInterval(interval);
+  interval=setInterval(()=>{
+    time--;
+    document.getElementById("timer").innerText="⏱ "+time;
+
+    if(time<=0){
+      clearInterval(interval);
+      lives--;
+      if(lives<=0) end("Час вийшов 😢");
+      else next();
+    }
+  },1000);
+
+  setTimeout(()=>{
+    if(time>5){
+      document.getElementById("q").classList.add("hint");
+    }
+  },4000);
+}
+
+// апдейти
+function update(){
+  document.getElementById("lives").innerText="❤️".repeat(lives);
+  document.getElementById("bar").style.width=(current/questions.length*100)+"%";
+}
+
+// next
+document.getElementById("next").onclick=next;
+function next(){
+  current++;
+  show();
+}
+
+// кінець
+function end(text){
+  clearInterval(interval);
+  document.getElementById("game").style.display="none";
+  document.getElementById("end").style.display="block";
+
+  document.getElementById("endText").innerText=text;
+  document.getElementById("score").innerText="Очки: "+score;
+
+  if(score>best){
+    best=score;
+    localStorage.setItem("best",score);
+    document.getElementById("best").innerText=score;
+  }
+
+  if(mistakes.length){
+    let btn=document.createElement("button");
+    btn.innerText="🧠 Робота над помилками";
+
+    btn.onclick=()=>{
+      questions=mistakes;
+      mistakes=[];
+      current=0;score=0;lives=3;
+
+      document.getElementById("end").style.display="none";
+      document.getElementById("game").style.display="block";
+
+      show();
+    };
+
+    document.getElementById("end").appendChild(btn);
+  }
+}
+
+// restart
+function restart(){
+  location.reload();
+}
+</script>
+
+</body>
+</html>
